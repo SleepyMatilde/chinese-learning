@@ -1,0 +1,301 @@
+/*
+Chinese Learner - Starter React Component
+Single-file React + Tailwind starter app to help study HSK-style Chinese.
+
+How to use:
+1) Create a React app (Vite or Create React App). Replace src/App.jsx with this file.
+2) Install Tailwind CSS and configure per Tailwind docs. (This component uses Tailwind classes.)
+3) Optional: install framer-motion if you want animations (not required).
+4) Run dev server and enjoy.
+
+Notes: This is intentionally single-file for quick iteration. You can split into components later.
+*/
+
+import React, { useEffect, useState } from "react";
+
+// Sample lessons (HSK1-ish). Each line includes: chinese, pinyin, english, words (to extract into vocab)
+const SAMPLE_LESSONS = [
+  {
+    id: "l1",
+    title: "Self-introduction",
+    level: "HSK1",
+    sentences: [
+      { cn: "你好！", pinyin: "Nǐ hǎo!", en: "Hello!" },
+      { cn: "我叫李华。", pinyin: "Wǒ jiào Lǐ Huá.", en: "My name is Li Hua." },
+      { cn: "我来自中国。", pinyin: "Wǒ láizì Zhōngguó.", en: "I come from China." },
+    ],
+  },
+  {
+    id: "l2",
+    title: "At a cafe",
+    level: "HSK1",
+    sentences: [
+      { cn: "我要一杯咖啡。", pinyin: "Wǒ yào yì bēi kāfēi.", en: "I want a cup of coffee." },
+      { cn: "多少钱？", pinyin: "Duōshǎo qián?", en: "How much?" },
+      { cn: "太贵了。", pinyin: "Tài guì le.", en: "That's too expensive." },
+    ],
+  },
+];
+
+function saveToLocal(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {
+    console.warn("localStorage set failed", e);
+  }
+}
+function loadFromLocal(key, fallback) {
+  try {
+    const v = localStorage.getItem(key);
+    return v ? JSON.parse(v) : fallback;
+  } catch (e) {
+    console.warn("localStorage get failed", e);
+    return fallback;
+  }
+}
+
+export default function ChineseLearnerStarter() {
+  const [lessons] = useState(SAMPLE_LESSONS);
+  const [selectedLessonId, setSelectedLessonId] = useState(lessons[0].id);
+  const [showPinyin, setShowPinyin] = useState(true);
+  const [showEnglish, setShowEnglish] = useState(true);
+  const [vocab, setVocab] = useState(() => loadFromLocal("cl_vocab", []));
+  const [progress, setProgress] = useState(() => loadFromLocal("cl_progress", {}));
+  const [flashcardIndex, setFlashcardIndex] = useState(0);
+  const [filterLevel, setFilterLevel] = useState("all");
+
+  useEffect(() => saveToLocal("cl_vocab", vocab), [vocab]);
+  useEffect(() => saveToLocal("cl_progress", progress), [progress]);
+
+  const lesson = lessons.find((l) => l.id === selectedLessonId) || lessons[0];
+
+  function extractWordsFromLesson(lesson) {
+    // naive extraction: split sentences into characters/words by spaces and punctuation
+    const words = new Set();
+    lesson.sentences.forEach((s) => {
+      // very simple: split by whitespace and punctuation
+      s.cn.split(/\s|(?=[，。！？])/).forEach((token) => {
+        const t = token.trim();
+        if (t && t.length <= 5) words.add(t);
+      });
+    });
+    return Array.from(words);
+  }
+
+  function addWordsFromLesson(lesson) {
+    const candidates = extractWordsFromLesson(lesson);
+    const newVocab = [...vocab];
+    candidates.forEach((w) => {
+      if (!newVocab.find((x) => x.word === w)) newVocab.push({ word: w, note: "", addedAt: Date.now() });
+    });
+    setVocab(newVocab);
+  }
+
+  function toggleKnown(word) {
+    setVocab((prev) => prev.map((v) => (v.word === word ? { ...v, known: !v.known } : v)));
+  }
+
+  function markSentencePractice(lessonId, sentenceIdx) {
+    const key = `${lessonId}-${sentenceIdx}`;
+    setProgress((p) => ({ ...p, [key]: (p[key] || 0) + 1 }));
+  }
+
+  const practiceCards = vocab.length ? vocab : extractWordsFromLesson(lesson).map((w) => ({ word: w }));
+  const currentCard = practiceCards[flashcardIndex % practiceCards.length];
+
+  const filteredLessons = lessons.filter((l) => filterLevel === "all" || l.level === filterLevel);
+
+  return (
+    <div className="min-h-screen bg-slate-50 p-6">
+      <div className="max-w-5xl mx-auto">
+        <header className="flex items-center justify-between mb-6">
+          <div>
+            <h1 className="text-2xl font-bold">Chinese Learner — Starter</h1>
+            <p className="text-sm text-slate-600">A lightweight HSK-style practice space (toggle pinyin & translation)</p>
+          </div>
+          <div className="space-x-2">
+            <button
+              onClick={() => setShowPinyin((s) => !s)}
+              className="px-3 py-1 rounded bg-white border"
+            >
+              {showPinyin ? "Hide Pinyin" : "Show Pinyin"}
+            </button>
+            <button
+              onClick={() => setShowEnglish((s) => !s)}
+              className="px-3 py-1 rounded bg-white border"
+            >
+              {showEnglish ? "Hide English" : "Show English"}
+            </button>
+          </div>
+        </header>
+
+        <main className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {/* Left column: lessons */}
+          <aside className="md:col-span-1 bg-white rounded-lg p-4 shadow-sm">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-semibold">Lessons</h2>
+              <select
+                value={filterLevel}
+                onChange={(e) => setFilterLevel(e.target.value)}
+                className="border rounded px-2 py-1 text-sm"
+              >
+                <option value="all">All</option>
+                <option value="HSK1">HSK1</option>
+                <option value="HSK2">HSK2</option>
+              </select>
+            </div>
+            <ul className="space-y-2">
+              {filteredLessons.map((l) => (
+                <li key={l.id}>
+                  <button
+                    onClick={() => setSelectedLessonId(l.id)}
+                    className={`w-full text-left px-3 py-2 rounded ${l.id === selectedLessonId ? "bg-slate-100" : "hover:bg-slate-50"}`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="font-medium">{l.title}</div>
+                        <div className="text-xs text-slate-500">{l.level}</div>
+                      </div>
+                      <div className="text-xs text-slate-400">{l.sentences.length} lines</div>
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-4">
+              <button
+                onClick={() => addWordsFromLesson(lesson)}
+                className="w-full bg-emerald-500 text-white px-3 py-2 rounded"
+              >
+                + Add lesson words to vocab
+              </button>
+            </div>
+
+            <div className="mt-4 text-sm text-slate-500">
+              <div>Words saved: <strong>{vocab.length}</strong></div>
+              <div className="mt-2">Progress events: <strong>{Object.keys(progress).length}</strong></div>
+            </div>
+          </aside>
+
+          {/* Middle: lesson reader */}
+          <section className="md:col-span-2 bg-white rounded-lg p-4 shadow-sm">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-lg font-semibold">{lesson.title}</h3>
+                <div className="text-xs text-slate-500">Level: {lesson.level}</div>
+              </div>
+              <div className="space-x-2">
+                <button
+                  onClick={() => setFlashcardIndex((i) => i + 1)}
+                  className="px-3 py-1 rounded border bg-white"
+                >
+                  Next card ▶
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {lesson.sentences.map((s, idx) => (
+                <article key={idx} className="p-3 border rounded">
+                  <div className="text-2xl font-medium">{s.cn}</div>
+                  {showPinyin && <div className="text-sm mt-1">{s.pinyin}</div>}
+                  {showEnglish && <div className="text-sm mt-1 text-slate-600">{s.en}</div>}
+                  <div className="mt-2 flex items-center gap-2">
+                    <button
+                      onClick={() => markSentencePractice(lesson.id, idx)}
+                      className="px-2 py-1 border rounded text-sm"
+                    >
+                      Practiced
+                    </button>
+                    <button
+                      onClick={() => setVocab((v) => (v.find((x) => x.word === s.cn) ? v : [...v, { word: s.cn, note: "", addedAt: Date.now() }]))}
+                      className="px-2 py-1 border rounded text-sm"
+                    >
+                      + Save to vocab
+                    </button>
+                    <button
+                      onClick={() => {
+                        // naive TTS: create an utterance if browser supports it
+                        if (typeof window !== "undefined" && window.speechSynthesis) {
+                          const msg = new SpeechSynthesisUtterance(s.cn);
+                          msg.lang = "zh-CN";
+                          window.speechSynthesis.speak(msg);
+                        }
+                      }}
+                      className="px-2 py-1 border rounded text-sm"
+                    >
+                      ▶ Listen
+                    </button>
+                    <div className="ml-auto text-xs text-slate-400">Practiced: {progress[`${lesson.id}-${idx}`] || 0}</div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          {/* Bottom: flashcards & vocab (span full width on small screens) */}
+          <section className="md:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
+            <div className="bg-white rounded-lg p-4 shadow-sm">
+              <h4 className="font-semibold mb-2">Flashcard</h4>
+              <div className="border rounded p-6 text-center">
+                <div className="text-3xl font-bold mb-2">{currentCard.word}</div>
+                <div className="text-sm text-slate-500 mb-4">(Tap the card to flip)</div>
+                <CardFlip card={currentCard} onKnown={() => toggleKnown(currentCard.word)} />
+                <div className="mt-4 flex gap-2 justify-center">
+                  <button onClick={() => setFlashcardIndex((i) => (i - 1 + practiceCards.length) % practiceCards.length)} className="px-3 py-1 border rounded">◀ Prev</button>
+                  <button onClick={() => setFlashcardIndex((i) => i + 1)} className="px-3 py-1 border rounded">Next ▶</button>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-lg p-4 shadow-sm">
+              <h4 className="font-semibold mb-2">My Vocab</h4>
+              <div className="space-y-2 max-h-72 overflow-auto">
+                {vocab.length === 0 && (
+                  <div className="text-sm text-slate-500">No saved words yet — add from a lesson.</div>
+                )}
+                {vocab.map((v) => (
+                  <div key={v.word} className="flex items-center justify-between border rounded px-3 py-2">
+                    <div>
+                      <div className="font-medium">{v.word} {v.known && <span className="text-xs text-emerald-600">(known)</span>}</div>
+                      {v.note && <div className="text-xs text-slate-500">{v.note}</div>}
+                    </div>
+                    <div className="flex gap-2 items-center">
+                      <button onClick={() => toggleKnown(v.word)} className="px-2 py-1 border rounded text-sm">{v.known ? "Unknow" : "Known"}</button>
+                      <button onClick={() => setVocab((prev) => prev.filter((x) => x.word !== v.word))} className="px-2 py-1 border rounded text-sm">Remove</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        </main>
+
+        <footer className="mt-6 text-center text-sm text-slate-500">Built for quick iteration — customize lessons & features as you like.</footer>
+      </div>
+    </div>
+  );
+}
+
+function CardFlip({ card = {}, onKnown = () => {} }) {
+  const [flipped, setFlipped] = useState(false);
+  return (
+    <div onClick={() => setFlipped((s) => !s)} className="cursor-pointer">
+      {!flipped ? (
+        <div className="p-4">
+          <div className="text-xl">{card.word}</div>
+        </div>
+      ) : (
+        <div className="p-4 text-left">
+          {/* naive lookup: show placeholder fields */}
+          <div className="text-sm">Pinyin: (tap a sentence & use Save to vocab for richer data)</div>
+          <div className="text-sm mt-2">English: —</div>
+          <div className="mt-3 flex gap-2">
+            <button onClick={(e) => { e.stopPropagation(); onKnown(); }} className="px-3 py-1 border rounded">Mark known</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
